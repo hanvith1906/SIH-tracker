@@ -7,6 +7,33 @@ const app = express();
 app.use(express.json());
 app.use(express.urlencoded({ extended: false }));
 
+// Force HTTPS in production (except localhost)
+if (process.env.NODE_ENV === 'production') {
+  app.use((req, res, next) => {
+    // Check if the request is already HTTPS
+    if (req.header('x-forwarded-proto') !== 'https' && req.hostname !== 'localhost') {
+      return res.redirect(`https://${req.header('host')}${req.url}`);
+    }
+    next();
+  });
+}
+
+// Set security headers for production
+if (process.env.NODE_ENV === 'production') {
+  app.use((req, res, next) => {
+    res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('X-XSS-Protection', '1; mode=block');
+    next();
+  });
+}
+
+// Set environment for development
+if (process.env.NODE_ENV !== 'production') {
+  app.set('env', 'development');
+}
+
 app.use((req, res, next) => {
   const start = Date.now();
   const path = req.path;
@@ -68,7 +95,7 @@ app.use((req, res, next) => {
   // Other ports are firewalled. Default to 5000 if not specified.
   // this serves both the API and the client.
   // It is the only port that is not firewalled.
-  const PORT = 5000;
+  const PORT = parseInt(process.env.PORT || '5000', 10);
   server.listen(PORT, "0.0.0.0", () => {
     log(`serving on port ${PORT}`);
   });

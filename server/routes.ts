@@ -1,7 +1,7 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { WebSocketServer, WebSocket } from "ws";
-import { storage, initializeBuses } from "./storage";
+import { initializeStorage, initializeBuses } from "./storage";
 import { insertDriverSchema, loginDriverSchema, insertBusLocationSchema } from "@shared/schema";
 import jwt from "jsonwebtoken";
 
@@ -16,7 +16,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   const httpServer = createServer(app);
   const wss = new WebSocketServer({ server: httpServer, path: '/ws' });
 
-  // Initialize buses on startup
+  // Initialize storage and buses on startup
+  const storage = await initializeStorage();
   await initializeBuses();
 
   // WebSocket connection handling
@@ -214,6 +215,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
       console.error("Error fetching bus location:", error);
       res.status(500).json({ message: "Failed to fetch bus location" });
     }
+  });
+
+  // Health check endpoint for cloud deployment
+  app.get("/api/health", (req, res) => {
+    res.status(200).json({ 
+      status: "ok", 
+      timestamp: new Date().toISOString(),
+      environment: process.env.NODE_ENV || "development",
+      uptime: process.uptime()
+    });
   });
 
   return httpServer;

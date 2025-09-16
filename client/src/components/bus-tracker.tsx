@@ -3,6 +3,8 @@ import { useQuery } from '@tanstack/react-query';
 import { GoogleMaps } from './google-maps';
 import { websocketManager } from '@/lib/websocket';
 import { Card, CardContent } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 
 interface Bus {
   id: string;
@@ -21,6 +23,7 @@ interface Bus {
 export function BusTracker() {
   const [selectedBusId, setSelectedBusId] = useState<string>('ait1');
   const [busLocations, setBusLocations] = useState<Map<string, any>>(new Map());
+  const [selectedRoute, setSelectedRoute] = useState<string>('all');
 
   const { data: buses = [], refetch } = useQuery<Bus[]>({
     queryKey: ['/api/buses'],
@@ -47,10 +50,8 @@ export function BusTracker() {
     const handleTrackingStopped = (data: any) => {
       setBusLocations(prev => {
         const newMap = new Map(prev);
-        const existing = newMap.get(data.busId);
-        if (existing) {
-          newMap.set(data.busId, { ...existing, isTracking: false });
-        }
+        // Remove the bus location entirely when tracking stops
+        newMap.delete(data.busId);
         return newMap;
       });
     };
@@ -69,6 +70,7 @@ export function BusTracker() {
     const realtimeLocation = busLocations.get(bus.id);
     return {
       ...bus,
+      // Prioritize real-time location over initial bus location
       location: realtimeLocation || bus.location,
     };
   });
@@ -77,6 +79,7 @@ export function BusTracker() {
 
   const busMarkers = busesWithRealTimeLocations
     .filter(bus => bus.location?.isTracking)
+    .filter(bus => selectedRoute === 'all' || bus.route === selectedRoute)
     .map(bus => ({
       busId: bus.id,
       name: bus.name,
@@ -86,61 +89,132 @@ export function BusTracker() {
       isTracking: bus.location!.isTracking,
     }));
 
+  const filteredBuses = selectedRoute === 'all' ? buses : buses.filter(bus => bus.route === selectedRoute);
+
   const groupedBuses = {
-    'Bus Stand': buses.filter(bus => bus.route === 'Bus Stand'),
-    'Vijaipura': buses.filter(bus => bus.route === 'Vijaipura'),
-    'Kote': buses.filter(bus => bus.route === 'Kote'),
-    'Hostel': buses.filter(bus => bus.route === 'Hostel'),
+    'Bus Stand': filteredBuses.filter(bus => bus.route === 'Bus Stand'),
+    'Vijaipura': filteredBuses.filter(bus => bus.route === 'Vijaipura'),
+    'Kote': filteredBuses.filter(bus => bus.route === 'Kote'),
+    'Hostel': filteredBuses.filter(bus => bus.route === 'Hostel'),
   };
+
+  const routes = ['Bus Stand', 'Vijaipura', 'Kote', 'Hostel'];
+  const activeBusCount = filteredBuses.filter(bus => {
+    const realtimeLocation = busLocations.get(bus.id);
+    // If real-time location exists, the bus is actively tracking
+    return realtimeLocation?.isTracking || false;
+  }).length;
 
   return (
     <div className="flex h-[calc(100vh-4rem)]">
       {/* Sidebar */}
       <div className="w-80 bg-card border-r border-border overflow-y-auto">
         <div className="p-6">
-          <h2 className="text-2xl font-bold mb-6" data-testid="text-bus-routes">Bus Routes</h2>
+          <div className="flex items-center justify-between mb-6">
+            <h2 className="text-2xl font-bold" data-testid="text-bus-routes">Bus Routes</h2>
+            <span className="text-sm bg-accent/10 text-accent px-2 py-1 rounded-full">
+              {activeBusCount} active
+            </span>
+          </div>
+
+          {/* Route Filter */}
+          <div className="mb-6">
+            <label className="text-sm font-medium text-muted-foreground mb-2 block">Filter by Route</label>
+            <Select value={selectedRoute} onValueChange={setSelectedRoute}>
+              <SelectTrigger data-testid="select-route-filter">
+                <SelectValue placeholder="Select route" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Routes</SelectItem>
+                {routes.map(route => (
+                  <SelectItem key={route} value={route}>{route}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          {/* Quick Route Filter Buttons */}
+          <div className="grid grid-cols-2 gap-2 mb-6">
+            <Button
+              variant={selectedRoute === 'all' ? 'default' : 'outline'}
+              size="sm"
+              onClick={() => setSelectedRoute('all')}
+              data-testid="button-filter-all"
+            >
+              All ({buses.length})
+            </Button>
+            {routes.map(route => {
+              const routeBuses = buses.filter(bus => bus.route === route);
+              const activeRouteBuses = routeBuses.filter(bus => {
+                const realtimeLocation = busLocations.get(bus.id);
+                // If real-time location exists, the bus is actively tracking
+                return realtimeLocation?.isTracking || false;
+              });
+              
+              return (
+                <Button
+                  key={route}
+                  variant={selectedRoute === route ? 'default' : 'outline'}
+                  size="sm"
+                  onClick={() => setSelectedRoute(route)}
+                  data-testid={`button-filter-${route.toLowerCase().replace(' ', '-')}`}
+                  className="flex flex-col h-auto py-2"
+                >
+                  <span className="text-xs font-medium">{route}</span>
+                  <span className="text-xs opacity-75">
+                    {activeRouteBuses.length}/{routeBuses.length}
+                  </span>
+                </Button>
+              );
+            })}
+          </div>
           
           <div className="space-y-4">
-            {Object.entries(groupedBuses).map(([route, routeBuses]) => (
-              <div key={route} className="bg-muted/50 rounded-lg p-4">
-                <div className="flex items-center justify-between mb-3">
-                  <h3 className="font-semibold text-lg">{route}</h3>
-                  <span className="text-sm bg-primary/10 text-primary px-2 py-1 rounded">
-                    {routeBuses.length} bus{routeBuses.length !== 1 ? 'es' : ''}
-                  </span>
-                </div>
-                <div className="space-y-2">
-                  {routeBuses.map(bus => {
-                    const realtimeLocation = busLocations.get(bus.id);
-                    const isTracking = realtimeLocation?.isTracking || bus.location?.isTracking || false;
-                    
-                    return (
-                      <div
-                        key={bus.id}
-                        className={`flex items-center justify-between p-2 bg-white rounded border hover:shadow-sm transition-shadow cursor-pointer ${
-                          selectedBusId === bus.id ? 'ring-2 ring-primary' : ''
-                        }`}
-                        onClick={() => setSelectedBusId(bus.id)}
-                        data-testid={`button-select-bus-${bus.id}`}
-                      >
-                        <div className="flex items-center space-x-3">
-                          <div 
-                            className="w-5 h-5 rounded-full border-2 border-white shadow-md"
-                            style={{ backgroundColor: bus.color }}
-                          ></div>
-                          <span className="font-medium">{bus.name}</span>
+            {Object.entries(groupedBuses).map(([route, routeBuses]) => {
+              if (routeBuses.length === 0) return null;
+              
+              return (
+                <div key={route} className="bg-muted/50 rounded-lg p-4">
+                  <div className="flex items-center justify-between mb-3">
+                    <h3 className="font-semibold text-lg">{route}</h3>
+                    <span className="text-sm bg-primary/10 text-primary px-2 py-1 rounded">
+                      {routeBuses.length} bus{routeBuses.length !== 1 ? 'es' : ''}
+                    </span>
+                  </div>
+                  <div className="space-y-2">
+                    {routeBuses.map(bus => {
+                      const realtimeLocation = busLocations.get(bus.id);
+                      // If real-time location exists, the bus is actively tracking
+                      const isTracking = realtimeLocation?.isTracking || false;
+                      
+                      return (
+                        <div
+                          key={bus.id}
+                          className={`flex items-center justify-between p-2 bg-white rounded border hover:shadow-sm transition-shadow cursor-pointer ${
+                            selectedBusId === bus.id ? 'ring-2 ring-primary' : ''
+                          }`}
+                          onClick={() => setSelectedBusId(bus.id)}
+                          data-testid={`button-select-bus-${bus.id}`}
+                        >
+                          <div className="flex items-center space-x-3">
+                            <div 
+                              className="w-5 h-5 rounded-full border-2 border-white shadow-md"
+                              style={{ backgroundColor: bus.color }}
+                            ></div>
+                            <span className="font-medium">{bus.name}</span>
+                          </div>
+                          <span className={`text-xs ${
+                            isTracking ? 'text-accent' : 'text-muted-foreground'
+                          }`} data-testid={`status-${bus.id}`}>
+                            ● {isTracking ? 'Active' : 'Not started'}
+                          </span>
                         </div>
-                        <span className={`text-xs ${
-                          isTracking ? 'text-accent' : 'text-muted-foreground'
-                        }`} data-testid={`status-${bus.id}`}>
-                          ● {isTracking ? 'Active' : 'Not started'}
-                        </span>
-                      </div>
-                    );
-                  })}
+                      );
+                    })}
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
 
           {/* Selected Bus Info */}
@@ -154,8 +228,16 @@ export function BusTracker() {
                   <p><span className="font-medium">Route:</span> {selectedBus.route}</p>
                   <p>
                     <span className="font-medium">Status:</span>{' '}
-                    <span className={selectedBus.location?.isTracking ? 'text-accent' : 'text-muted-foreground'}>
-                      {selectedBus.location?.isTracking ? 'Active' : 'Not started'}
+                    <span className={(() => {
+                      const realtimeLocation = busLocations.get(selectedBus.id);
+                      const isTracking = realtimeLocation?.isTracking || false;
+                      return isTracking ? 'text-accent' : 'text-muted-foreground';
+                    })()}>
+                      {(() => {
+                        const realtimeLocation = busLocations.get(selectedBus.id);
+                        const isTracking = realtimeLocation?.isTracking || false;
+                        return isTracking ? 'Active' : 'Not started';
+                      })()}
                     </span>
                   </p>
                   {selectedBus.location?.timestamp && (
@@ -177,6 +259,8 @@ export function BusTracker() {
           buses={busMarkers}
           selectedBusId={selectedBusId}
           onBusSelect={setSelectedBusId}
+          showLiveLocation={true}
+          driverMode={false}
         />
 
         {/* Map Controls */}
@@ -190,49 +274,82 @@ export function BusTracker() {
             >
               <i className="fas fa-sync-alt"></i>
             </button>
+            <button 
+              className="p-2 hover:bg-muted rounded transition-colors" 
+              title="Reset Filter"
+              onClick={() => setSelectedRoute('all')}
+              data-testid="button-reset-filter"
+            >
+              <i className="fas fa-filter"></i>
+            </button>
           </div>
         </div>
 
-        {/* Status Overlay */}
-        {selectedBus?.location?.isTracking && (
-          <Card className="absolute bottom-4 left-4 max-w-sm shadow-lg" data-testid="card-bus-status">
-            <CardContent className="p-4">
-              <div className="flex items-center space-x-3">
-                <div 
-                  className="w-5 h-5 rounded-full border-2 border-white shadow-md animate-pulse"
-                  style={{ backgroundColor: selectedBus.color }}
-                ></div>
-                <div>
-                  <h4 className="font-semibold">{selectedBus.name} - {selectedBus.route} Route</h4>
-                  <p className="text-sm text-muted-foreground">Currently tracking live location</p>
-                  {selectedBus.location?.timestamp && (
-                    <p className="text-xs text-accent">
-                      Last updated: {new Date(selectedBus.location.timestamp).toLocaleString()}
-                    </p>
-                  )}
-                </div>
-              </div>
-            </CardContent>
-          </Card>
+        {/* Filter Status Overlay */}
+        {selectedRoute !== 'all' && (
+          <div className="absolute top-4 left-4 bg-primary/90 text-primary-foreground rounded-lg px-3 py-2 shadow-lg">
+            <div className="flex items-center space-x-2">
+              <i className="fas fa-filter text-sm"></i>
+              <span className="text-sm font-medium">Showing: {selectedRoute}</span>
+              <button 
+                onClick={() => setSelectedRoute('all')}
+                className="ml-2 hover:bg-white/20 rounded p-1"
+                title="Clear filter"
+              >
+                <i className="fas fa-times text-xs"></i>
+              </button>
+            </div>
+          </div>
         )}
 
-        {/* No Tracking Message */}
-        {selectedBus && !selectedBus.location?.isTracking && (
-          <Card className="absolute bottom-4 left-4 max-w-sm shadow-lg" data-testid="card-no-tracking">
-            <CardContent className="p-4">
-              <div className="flex items-center space-x-3">
-                <div 
-                  className="w-5 h-5 rounded-full border-2 border-white shadow-md opacity-50"
-                  style={{ backgroundColor: selectedBus.color }}
-                ></div>
-                <div>
-                  <h4 className="font-semibold">{selectedBus.name} - {selectedBus.route} Route</h4>
-                  <p className="text-sm text-muted-foreground">Not yet started</p>
+        {/* Status Overlay */}
+        {(() => {
+          const realtimeLocation = selectedBus ? busLocations.get(selectedBus.id) : null;
+          const isTracking = realtimeLocation?.isTracking || false;
+          return selectedBus && isTracking && (
+            <Card className="absolute bottom-4 left-4 max-w-sm shadow-lg" data-testid="card-bus-status">
+              <CardContent className="p-4">
+                <div className="flex items-center space-x-3">
+                  <div 
+                    className="w-5 h-5 rounded-full border-2 border-white shadow-md animate-pulse"
+                    style={{ backgroundColor: selectedBus.color }}
+                  ></div>
+                  <div>
+                    <h4 className="font-semibold">{selectedBus.name} - {selectedBus.route} Route</h4>
+                    <p className="text-sm text-muted-foreground">Currently tracking live location</p>
+                    {selectedBus.location?.timestamp && (
+                      <p className="text-xs text-accent">
+                        Last updated: {new Date(selectedBus.location.timestamp).toLocaleString()}
+                      </p>
+                    )}
+                  </div>
                 </div>
-              </div>
-            </CardContent>
-          </Card>
-        )}
+              </CardContent>
+            </Card>
+          );
+        })()}
+
+        {/* No Tracking Message */}
+        {(() => {
+          const realtimeLocation = selectedBus ? busLocations.get(selectedBus.id) : null;
+          const isTracking = realtimeLocation?.isTracking || false;
+          return selectedBus && !isTracking && (
+            <Card className="absolute bottom-4 left-4 max-w-sm shadow-lg" data-testid="card-no-tracking">
+              <CardContent className="p-4">
+                <div className="flex items-center space-x-3">
+                  <div 
+                    className="w-5 h-5 rounded-full border-2 border-white shadow-md opacity-50"
+                    style={{ backgroundColor: selectedBus.color }}
+                  ></div>
+                  <div>
+                    <h4 className="font-semibold">{selectedBus.name} - {selectedBus.route} Route</h4>
+                    <p className="text-sm text-muted-foreground">Not yet started</p>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          );
+        })()}
       </div>
     </div>
   );

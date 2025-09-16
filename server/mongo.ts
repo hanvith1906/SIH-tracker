@@ -1,6 +1,6 @@
 import mongoose from 'mongoose';
 
-const MONGODB_URI = process.env.MONGODB_URI || 'mongodb+srv://hanvithckm_db_user:4ai22ai022@sih1906.fuoum2e.mongodb.net/ait-bus?retryWrites=true&w=majority&appName=sih1906';
+const MONGODB_URI = process.env.MONGODB_URI || 'mongodb+srv://hanvithckm_db_user:4ai22ai022@sih1906.fuoum2e.mongodb.net/?retryWrites=true&w=majority&appName=sih1906';
 
 export async function connectMongo() {
   try {

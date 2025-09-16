@@ -41,7 +41,13 @@ export function DriverAuth({ onLoginSuccess }: DriverAuthProps) {
 
   const signupForm = useForm<SignupData>({
     resolver: zodResolver(signupSchema),
-    defaultValues: { name: '', busId: '', route: '', password: '' },
+    defaultValues: { 
+      name: '', 
+      busId: '', 
+      route: '', 
+      password: '' 
+    },
+    mode: 'onChange',
   });
 
   const loginMutation = useMutation({
@@ -91,6 +97,7 @@ export function DriverAuth({ onLoginSuccess }: DriverAuthProps) {
   };
 
   const onSignup = (data: SignupData) => {
+    console.log('Form data:', data); // Debug log
     signupMutation.mutate(data);
   };
 
@@ -186,7 +193,13 @@ export function DriverAuth({ onLoginSuccess }: DriverAuthProps) {
               </div>
 
               <Form {...signupForm}>
-                <form onSubmit={signupForm.handleSubmit(onSignup)} className="space-y-6">
+                {/* Debug info - remove in production */}
+                {process.env.NODE_ENV === 'development' && (
+                  <div className="text-xs text-gray-500 mb-4">
+                    Form values: {JSON.stringify(signupForm.watch())}
+                  </div>
+                )}
+                <form onSubmit={signupForm.handleSubmit(onSignup)} className="space-y-6" noValidate>
                   <FormField
                     control={signupForm.control}
                     name="name"
@@ -198,6 +211,8 @@ export function DriverAuth({ onLoginSuccess }: DriverAuthProps) {
                             placeholder="Enter your full name" 
                             {...field}
                             data-testid="input-signup-name"
+                            autoComplete="name"
+                            disabled={signupMutation.isPending}
                           />
                         </FormControl>
                         <FormMessage />
@@ -211,7 +226,7 @@ export function DriverAuth({ onLoginSuccess }: DriverAuthProps) {
                     render={({ field }) => (
                       <FormItem>
                         <FormLabel>Bus ID</FormLabel>
-                        <Select onValueChange={field.onChange} defaultValue={field.value}>
+                        <Select onValueChange={field.onChange} value={field.value} disabled={signupMutation.isPending}>
                           <FormControl>
                             <SelectTrigger data-testid="select-bus-id">
                               <SelectValue placeholder="Select your bus" />
@@ -238,7 +253,7 @@ export function DriverAuth({ onLoginSuccess }: DriverAuthProps) {
                     render={({ field }) => (
                       <FormItem>
                         <FormLabel>Route</FormLabel>
-                        <Select onValueChange={field.onChange} defaultValue={field.value}>
+                        <Select onValueChange={field.onChange} value={field.value} disabled={signupMutation.isPending}>
                           <FormControl>
                             <SelectTrigger data-testid="select-route">
                               <SelectValue placeholder="Select route" />
@@ -268,6 +283,8 @@ export function DriverAuth({ onLoginSuccess }: DriverAuthProps) {
                             placeholder="Create a password" 
                             {...field}
                             data-testid="input-signup-password"
+                            autoComplete="new-password"
+                            disabled={signupMutation.isPending}
                           />
                         </FormControl>
                         <FormMessage />

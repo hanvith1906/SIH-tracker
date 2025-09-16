@@ -64,12 +64,12 @@ export class MongoStorage implements IStorage {
       .find({ isTracking: true })
       .sort({ timestamp: -1 })
       .lean();
-    return locations.map(loc => this.mapBusLocationFromMongo(loc));
+    return locations.map((loc: any) => this.mapBusLocationFromMongo(loc));
   }
 
   async getAllBuses(): Promise<Bus[]> {
     const buses = await BusModel.find().lean();
-    return buses.map(bus => this.mapBusFromMongo(bus));
+    return buses.map((bus: any) => this.mapBusFromMongo(bus));
   }
 
   async updateBusStatus(busId: string, isActive: boolean): Promise<void> {
@@ -210,15 +210,27 @@ export async function initializeStorage(): Promise<IStorage> {
     console.log('✅ Using MongoDB storage');
     return storageInstance;
   } catch (error) {
-    console.warn('❌ MongoDB connection failed, falling back to memory storage:', error.message);
+    console.warn('❌ MongoDB connection failed, falling back to memory storage:', error instanceof Error ? error.message : 'Unknown error');
     storageInstance = new MemStorage();
     console.log('✅ Using memory storage as fallback');
     return storageInstance;
   }
 }
 
-// Export storage instance
-export const storage = new MemStorage(); // Start with memory storage by default
+// Export storage instance - initialize MongoDB storage by default
+let storage: IStorage;
+
+// Initialize storage with MongoDB
+(async () => {
+  try {
+    storage = await initializeStorage();
+  } catch (error) {
+    console.error('Failed to initialize storage:', error);
+    storage = new MemStorage();
+  }
+})();
+
+export { storage };
 
 // Initialize default buses
 export async function initializeBuses() {

@@ -4,3 +4,21 @@ dist
 server/public
 vite.config.ts.*
 *.tar.gz
+
+# Environment files
+.env.local
+.env.production
+
+# Build artifacts
+build/
+.next/
+.nuxt/
+
+# Cloud deployment
+.vercel/
+.netlify/
+.railway/
+
+# Docker
+.dockerignore
+Dockerfile.*
